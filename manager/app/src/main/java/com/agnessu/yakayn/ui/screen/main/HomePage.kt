@@ -482,7 +482,7 @@ private fun TopBar(
     AppTopAppBar(
         title = {
             Text(
-                text = "AgnesSU <3 ",
+                text = "agnesSU x WOLFMOD YT",
             )
         },
         actions = {

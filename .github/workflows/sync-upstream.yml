@@ -1,0 +1,48 @@
+name: Sync Upstream Yakayna/AgnesSU
+
+on:
+  schedule:
+    - cron: "0 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    outputs:
+      merged: ${{ steps.merge.outputs.merged }}
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Fetch and merge upstream Yakayna/AgnesSU
+        id: merge
+        run: |
+          git config user.name "wolfmod-sync[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/Yakayna/AgnesSU.git
+          git fetch upstream main
+          BEFORE_SHA=$(git rev-parse HEAD)
+          if [ "$(git rev-list --count HEAD..upstream/main)" -eq 0 ]; then
+            echo "Already up to date with Yakayna/AgnesSU."
+            echo "merged=false" >> $GITHUB_OUTPUT
+            exit 0
+          fi
+          git merge --no-edit upstream/main
+          AFTER_SHA=$(git rev-parse HEAD)
+          if [ "$BEFORE_SHA" != "$AFTER_SHA" ]; then
+            git push origin main
+            echo "merged=true" >> $GITHUB_OUTPUT
+          else
+            echo "merged=false" >> $GITHUB_OUTPUT
+          fi
+
+  build-and-release:
+    needs: sync
+    if: needs.sync.outputs.merged == 'true'
+    uses: ./.github/workflows/release.yml
+    secrets: inherit

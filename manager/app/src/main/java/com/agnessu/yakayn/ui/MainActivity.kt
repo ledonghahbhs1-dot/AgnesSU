@@ -24,6 +24,7 @@ import com.agnessu.yakayn.domain.usecase.ApplyLanguageUseCase
 import com.agnessu.yakayn.domain.usecase.EnsureManagerInstalledUseCase
 import com.agnessu.yakayn.domain.usecase.ObserveStartupStateUseCase
 import com.agnessu.yakayn.ui.activity.util.ThemeUtils
+import com.agnessu.yakayn.ui.component.WolfModYouTubeGate
 import com.agnessu.yakayn.ui.theme.KernelSUTheme
 import com.agnessu.yakayn.ui.viewmodel.HomeUiAction
 import com.agnessu.yakayn.ui.viewmodel.HomeViewModel
@@ -112,7 +113,9 @@ open class MainActivity : ComponentActivity() {
                 KernelSUTheme {
                     when (val state = startupState.collectAsStateWithLifecycle().value) {
                         is StartupState.Failed -> StartupFailureContent(state.message)
-                        else -> NavContainer(settingsViewModel, intentChannel)
+                        else -> WolfModYouTubeGate {
+                            NavContainer(settingsViewModel, intentChannel)
+                        }
                     }
                 }
             }

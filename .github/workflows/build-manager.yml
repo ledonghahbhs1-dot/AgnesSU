@@ -22,6 +22,8 @@ jobs:
     outputs:
       expected_size: ${{ steps.extract.outputs.expected_size }}
       expected_hash: ${{ steps.extract.outputs.expected_hash }}
+      custom_expected_size: ${{ steps.extract_prod.outputs.custom_expected_size }}
+      custom_expected_hash: ${{ steps.extract_prod.outputs.custom_expected_hash }}
       keystore: ${{ steps.gen.outputs.keystore }}
       keystore_password: ${{ steps.gen.outputs.keystore_password }}
       key_password: ${{ steps.gen.outputs.key_password }}
@@ -73,6 +75,34 @@ jobs:
           echo "Certificate size: $SIZE_HEX ($SIZE_DEC bytes)"
           echo "Certificate hash: $HASH"
 
+      - name: Extract production keystore hash and size
+        if: github.event_name != 'pull_request'
+        id: extract_prod
+        env:
+          PROD_KEYSTORE: ${{ secrets.KEYSTORE }}
+          PROD_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          PROD_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          if [ -z "$PROD_KEYSTORE" ]; then
+            echo "No KEYSTORE secret configured; using WolfMod default cert."
+            echo "custom_expected_size=0x0335" >> $GITHUB_OUTPUT
+            echo "custom_expected_hash=0d5f88e69d7a3ff187534408368b6fac7f55f5ab8954c390291549bc9dafe1f1" >> $GITHUB_OUTPUT
+            exit 0
+          fi
+          echo "$PROD_KEYSTORE" | base64 -d > prod-key.jks
+          keytool -exportcert \
+            -alias "$PROD_KEY_ALIAS" \
+            -keystore prod-key.jks \
+            -storepass "$PROD_KEYSTORE_PASSWORD" \
+            -file prod-cert.der
+          SIZE_DEC=$(stat -c%s prod-cert.der)
+          SIZE_HEX=$(printf '0x%04x' "$SIZE_DEC")
+          HASH=$(sha256sum prod-cert.der | awk '{print $1}')
+          echo "custom_expected_size=$SIZE_HEX" >> $GITHUB_OUTPUT
+          echo "custom_expected_hash=$HASH" >> $GITHUB_OUTPUT
+          echo "Production cert size: $SIZE_HEX ($SIZE_DEC bytes)"
+          echo "Production cert hash: $HASH"
+
       - name: Generate package name for spoofed manager
         id: pkg
         run: |
@@ -86,6 +116,8 @@ jobs:
     needs: prepare
     uses: ./.github/workflows/build-lkm.yml
     with:
+      expected_size: ${{ needs.prepare.outputs.custom_expected_size || '' }}
+      expected_hash: ${{ needs.prepare.outputs.custom_expected_hash || '' }}
       expected_pr_build_size: ${{ needs.prepare.outputs.expected_size || '' }}
       expected_pr_build_hash: ${{ needs.prepare.outputs.expected_hash || '' }}
     secrets: inherit
@@ -432,3 +464,24 @@ jobs:
 
           upload_dir manager "default" "com.agnessu.yakayn"
           upload_dir spoofed-manager "random" "${SPOOFED_PACKAGE}"
+
+  github-release:
+    needs: [repack-manager]
+    if: always() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref_name == 'main' && !startsWith(github.ref, 'refs/tags/') && needs.repack-manager.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Manager release APK
+        uses: actions/download-artifact@v8
+        with:
+          name: Manager-release
+          path: manager
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: wolfmod-b${{ github.run_number }}-${{ github.run_attempt }}
+          name: "AgnesSU × WOLFMOD Build #${{ github.run_number }}"
+          files: |
+            manager/*.apk
